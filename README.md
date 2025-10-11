@@ -1,166 +1,150 @@
-# Backtester doc
+# Backtester Action Class Documentation
 
-The Backtester has an `action` class that manages multiple simultaneous trading actions including entries, exits, position sizing, cost calculations, and journaling. It supports margin and brokerage fee computations with detailed trade tracking.
+## Overview
 
----
-
-## Imports
-
-- `datetime as dt` — Date and time utilities (imported but unused).
-- `pandas as pd` — Data manipulation with DataFrames.
-- `numpy as np` — Numerical operations.
-- `Literal` from `typing` — For type hinting method parameters.
+The `action` class manages and executes multiple simultaneous trades within backtesting of trading strategies. It handles trade entries, exits, position sizing, margin calculations, execution costs, and maintains a detailed trade journal for analysis. It is designed to track multiple open trades, compute profits and losses including charges, and update capital accordingly.
 
 ---
 
-## Class: `action`
+## Class Initialization
 
-### Initialization
+`action(data: pd.DataFrame, margin: float = 0.2, initialCapital: float = 10000)`
 
-init(self, data: pd.DataFrame, margin: float = 0.2, initialCapital: float = 10000)
 
-- **data**: Market data DataFrame (columns like open, high, low, close, volume).
-- **margin**: Margin fraction, default 0.2 (20%).
-- **initialCapital**: Starting capital amount, default 10,000.
+- **data**: Historical market data (OHLCV) as a pandas DataFrame with index as datetime or any unique identifier.
+- **margin**: Margin requirement multiplier for position sizing (default 0.2 means 20% margin).
+- **initialCapital**: Starting capital available for trading (default 10,000 units).
 
-Initializes:
-
-- Trade tracking variables (IDs, quantities, prices, PnL, capital).
-- `openQuantity`: DataFrame tracking currently open trades.
-- `journal`: DataFrame to log trades with columns for entry, exit, PnL, charges, and comments.
+Initializes internal variables, trading journal (pandas DataFrame), and a tracker for open trades.
 
 ---
 
-### Methods
+## Main Methods
 
-#### `updateJournal`
+### updateJournal
 
-updateJournal(self, index, addRow=True, **kwargs)
+- **Internal use only**: Updates or appends trade details in the journal at a given index.
 
-Updates the trade journal at a specific index.
+- Args:
+  - `index`: The index (usually a datetime) at which to add or update the journal.
+  - `addRow` (bool): If True, append a new row; if False, update existing row fields.
+  - `kwargs`: Key-value pairs of journal columns and their values.
 
-- `addRow=True`: Adds a new row with columns and values from keyword arguments.
-- `addRow=False`: Updates existing rows.
-- Prints warnings for unknown columns.
+- **Notes**:
+  - This method is for internal journal management. It is not intended for direct user invocation.
 
----
+### `openQty`
+`openQty(intent: Literal["peek", "push"], tradeID, dir: int = 0, enp: float = None, qty: int = None, sl: float = None, tgt: float = None)`
 
-#### `costCalc`
+- **Internal use only**: Manages tracking of open trades and their quantities.
 
-costCalc(self, dir, price, qty, margin)
+- Args:
+  - `intent`:
+    - `"peek"`: Returns current open trade info for `tradeID`.
+    - `"push"`: Updates or adds open trade info for `tradeID`.
+  - `tradeID` (int): Unique identifier of the trade.
+  - `dir` (int): Trade direction (used when pushing a new trade).
+  - `enp` (float): Entry price.
+  - `qty` (int): Quantity.
+  - `sl` (float): Stop loss price.
+  - `tgt` (float): Target price.
 
-Calculates trade costs including margin and brokerage charges.
+- **Notes**:
+  - This method maintains the open trade positions.
+  - It removes trades with zero quantity automatically.
 
-- **dir**: Trade direction (+1 long, -1 short).
-- **price**: Price per unit.
-- **qty**: Quantity traded.
-- **margin**: Margin fraction.
+### costCalc
 
-Returns tuple:
+`costCalc(dir, price, qty, margin)`
 
-- `totalCost`: Margin + charges.
-- `totalCharges`: Sum of all fees (brokerage, STT, GST, etc.).
-- `reqMargin`: Margin money required.
+- Calculates total cost and charges of a trade.
+- Includes margin, brokerage, STT tax, exchange charges, SEBI fees, stamp duty, and GST.
+- Inputs:
+  - `dir`: Trade direction (+1 for buy/long, -1 for sell/short).
+  - `price`: Entry or exit price.
+  - `qty`: Quantity of shares/contracts.
+  - `margin`: Margin percentage.
+- Returns `(totalCost, totalCharges, requiredMargin)`.
 
-Includes fixed brokerage, taxes, exchange fees, stamp duty, and GST.
+### entry
+`entry(index, dir:int, enp: float, sl: float = None, tgt: float = None, qty: int = 1)`
 
----
+- Enters a new trade if available capital covers total cost.
+- Updates capital, journal, trade ID, and open quantities.
+- Parameters:
+  - `index`: Data index corresponding to the trade.
+  - `dir`: Trade direction (+1 buy, -1 sell).
+  - `enp`: Entry price.
+  - `sl`: Stop loss price (optional).
+  - `tgt`: Target price (optional).
+  - `qty`: Quantity to trade (default 1).
+- Returns the assigned trade ID.
 
-#### `openQty`
+### exit
 
-openQty(self, intent: Literal["peek", "push"], tradeID, dir=0, enp=None, qty=None, sl=None, tgt=None)
+`exit(index, tradeID: int, exp: float, qty: int = 1, exitComment: str = "")`
 
-Tracks open trades.
+- Exits a specified quantity of an open trade at price `exp`.
+- Computes PnL (gross and net), updates capital and journal.
+- Parameters:
+  - `index`: Data index for the exit.
+  - `tradeID`: The trade to exit.
+  - `exp`: Exit price.
+  - `qty`: Quantity to exit (default 1).
+  - `exitComment`: Optional textual comment for the journal.
 
-- **intent**: 
-  - `"peek"`: returns details of an open trade by `tradeID`.
-  - `"push"`: updates or adds a trade record.
-- Updates quantity, stop-loss (sl), and target (tgt).
-- Deletes trades if quantity is zero.
+### exitMonitor
+`exitMonitor(index)`
 
-Returns trade detail tuple when peeking.
+- Monitors all open trades for stop loss (SL) or target (TGT) price touches on given index.
+- Automatically triggers exits or flags manual intervention when SL and TGT are reached simultaneously.
+- Uses current candle high/low prices to compare with SL and TGT levels.
+- Calls `exit()` or `undoTrade()` as needed.
 
----
+### undoTrade
+`undoTrade(tradeID)`
 
-#### `entry`
+- Internal method to reverse a trade when conflicting SL and TGT touches occur.
+- Restores initial capital by refunding margin and charges.
+- Closes the open trade by zeroing its quantity.
 
-entry(self, index, dir: int, enp: float, sl: float = np.NaN, tgt: float = np.NaN, qty: int = 1)
+### createPlotData
+`createPlotData()`
 
-Attempts to enter a trade if capital suffices.
-
-- Deducts required margin and charges.
-- Generates new trade ID.
-- Updates open trades and journal.
-- Logs low funds if capital is insufficient.
-
-Returns the new trade ID.
-
----
-
-#### `exit`
-
-exit(self, index, tradeID: int, exp: float, qty: int = 1, exitComment: str = "")
-
-Exits existing trade partially or fully.
-
-- Retrieves entry details.
-- Calculates PnL and exit charges.
-- Releases margin and updates capital.
-- Updates open trades and journal.
-
-Returns exited trade's ID.
-
----
-
-#### `exitMonitor`
-
-exitMonitor(self, index)
-
-Monitors open trades for stop-loss or target hits at the current market index.
-
-- Compares current high/low price to stop-loss and target.
-- Handles simultaneous hits and edge cases.
-- Exits trades or flags manual intervention.
-- Updates journal comments accordingly.
-
-Returns trade ID if an exit occurs.
-
----
-
-#### `undoTrade`
-
-undoTrade(self, tradeID)
-
-Reverses a trade by closing it and refunding margin.
-
-- Adds entry cost back to capital.
-- Sets open trade quantity to zero.
-
-Returns undone trade ID.
+- Returns a DataFrame combining original OHLCV data with trade signals and metrics from the journal.
+- Adds columns like `entry_ID`, `entry_price`, `exit_ID`, `exit_price`, `direction`, `quantity`, `gross_pnl`, `charges`, `net_pnl`, `capital`, `dd`.
+- Useful for plotting trade executions alongside price data.
 
 ---
 
-#### `createPlotData`
+## Example Usage
+``` python
+import pandas as pd
 
-createPlotData(self)
+# Sample OHLCV dataframe with datetime index
+data = pd.DataFrame({
+    'open': [100, 105, 110],
+    'high': [110, 108, 112],
+    'low': [95, 102, 106],
+    'close': [105, 107, 111],
+    'volume': [1000, 1500, 1300]
+}, index=pd.to_datetime(['2025-01-01', '2025-01-02', '2025-01-03']))
+data.index.name = 'date'
 
-Generates enriched DataFrame combining market candles and trade execution data for plotting.
+# Create instance of the action class
+backtester = action(data, margin=0.2, initialCapital=10000)
 
-- Merges journal data onto market data.
-- Adds columns like entry/exit IDs, prices, direction, PnL, charges, capital, drawdown.
+# Enter a long trade on first day
+trade_id = backtester.entry(index=pd.Timestamp('2025-01-01'), dir=1, enp=100, sl=95, tgt=110, qty=10)
 
-Returns combined DataFrame.
+# Monitor exit conditions on second day
+backtester.exitMonitor(index=pd.Timestamp('2025-01-02'))
 
----
+# Exit trade manually on third day price 111
+backtester.exit(index=pd.Timestamp('2025-01-03'), tradeID=trade_id, exp=111, qty=10)
 
-## Summary
+# Get combined data for visualization
+plot_data = backtester.createPlotData()
+print(plot_data)
 
-- Manages multi-trade lifecycle with unique IDs and position tracking.
-- Calculates real trading costs inclusive of taxes and fees.
-- Maintains comprehensive trade journaling for backtesting or live tracking.
-- Supports automated monitoring of stop-loss and target exits.
-- Enables undoing trades and creating visualization-ready data.
-
----
-
-This documentation provides an overview of the `action` class capabilities, methods, and intended usage. For usage examples or further details, please refer to source code comments or request additional documentation.
+```
