@@ -33,7 +33,7 @@ Initializes internal variables, trading journal (pandas DataFrame), and a tracke
 - **Notes**:
   - This method is for internal journal management. It is not intended for direct user invocation.
 
-### `openQty`
+### openQty
 `openQty(intent: Literal["peek", "push"], tradeID, dir: int = 0, enp: float = None, qty: int = None, sl: float = None, tgt: float = None)`
 
 - **Internal use only**: Manages tracking of open trades and their quantities.
