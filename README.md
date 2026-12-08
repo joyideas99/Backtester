@@ -1,10 +1,34 @@
-# Backtester Action Class Documentation
+# Backtester Documentation
 
-## Overview
+## What is the repository about?
+This repository contains a Python-based trading strategy backtesting engine, implemented in a Jupyter Notebook (Backtester.ipynb).
+
+Its primary purpose is to simulate trades on historical market data and maintain a record of trading activity, including capital, transaction charges, profit/loss, and stop-loss/target execution.
+
+The central component is an action class that manages individual trades and supports multiple simultaneously open trades.
+
+The main functionality includes:
+1. Opening long (buy) and short (sell) positions.
+2. Managing multiple trades using unique trade IDs.
+3. Tracking quantities, entry prices, stop-loss and target prices.
+4. Calculating trading costs, brokerage, taxes and margin.
+5. Closing trades fully or partially.
+6. Monitoring stop-loss and target conditions using candle high/low prices.
+7. Maintaining a trade journal.
+8. Reversing trades when stop-loss and target conditions create ambiguous outcomes.
+9. Preparing trade data for plotting.
+The implementation uses Python, Pandas and NumPy. 
+GitHub+1
+
+
+In short: This is a trade execution and accounting engine for backtesting trading strategies, rather than a complete ready-to-run backtesting application.
+
+---
+## Overview Action Class
 
 The `action` class manages and executes multiple simultaneous trades within backtesting of trading strategies. It handles trade entries, exits, position sizing, margin calculations, execution costs, and maintains a detailed trade journal for analysis. It is designed to track multiple open trades, compute profits and losses including charges, and update capital accordingly.
 
----
+
 
 ## Class Initialization
 
